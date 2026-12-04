@@ -149,6 +149,19 @@ button,.btn{font:inherit;cursor:pointer;text-decoration:none}
 .notice.ok{border-color:var(--neon)}
 .demo{font-size:13px;border:1px dashed var(--neon-dim);border-radius:4px;padding:10px 12px;color:var(--mute);margin:0}
 
+/* Member confirmation */
+.mdlg{position:fixed;inset:0;z-index:45;background:rgba(5,8,6,.78);display:grid;place-items:center;padding:16px}
+.mdlg-card{width:min(440px,100%);background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;position:relative}
+.mdlg-card::before{content:"";display:block;height:6px;background:var(--neon)}
+.mdlg-body{padding:22px 20px 20px;display:grid;gap:14px}
+.mdlg h3{margin:0;font-size:22px;font-stretch:112%;font-weight:900;text-transform:uppercase;line-height:1.1}
+.mdlg p{margin:0;color:var(--mute);font-size:15px;line-height:1.55}
+.mdlg .warn{border:1px solid var(--line);border-left:3px solid var(--neon);background:var(--ink);border-radius:4px;padding:12px 14px;color:var(--paper);font-size:14px;line-height:1.5}
+.mdlg .warn b{color:var(--neon);white-space:nowrap}
+.mdlg .yes{font-stretch:125%;font-weight:900;text-transform:uppercase;letter-spacing:.03em;font-size:15px;background:var(--neon);color:var(--ink);border:0;border-radius:4px;padding:15px 16px;min-height:48px}
+.mdlg .yes:hover{filter:brightness(1.08)}
+.mdlg .alt{min-height:44px}
+
 /* Preview checkout (only when payments aren't connected) */
 .sheet{position:fixed;inset:0;z-index:40;background:rgba(5,8,6,.72);display:grid;place-items:center;padding:16px}
 .sheet-card{width:min(420px,100%);background:#fff;color:#111;border-radius:10px;overflow:hidden;font-family:system-ui,Arial,sans-serif;box-shadow:0 20px 60px rgba(0,0,0,.5)}
@@ -331,6 +344,18 @@ button,.btn{font:inherit;cursor:pointer;text-decoration:none}
   </section>
 </main>
 
+<div class="mdlg" id="memberDlg" hidden role="dialog" aria-modal="true" aria-labelledby="mdlgTitle" aria-describedby="mdlgText">
+  <div class="mdlg-card">
+    <div class="mdlg-body">
+      <h3 id="mdlgTitle">Confirm you're a Fitripper</h3>
+      <p id="mdlgText">Free entry is only for Fitrip members. Your membership will be checked at the door.</p>
+      <p class="warn">If you're not a Fitrip member, you'll be charged <b id="mdlgPrice">GH₵150</b> at the door before you're allowed in.</p>
+      <button class="yes" id="mdlgYes" type="button">Yes, I'm a member. Get my free pass</button>
+      <button class="ghost alt" id="mdlgPay" type="button">I'm not a member. Pay GH₵150 now</button>
+      <button class="ghost alt" id="mdlgBack" type="button">Go back</button>
+    </div>
+  </div>
+</div>
 <div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
   <div class="sheet-card">
     <div class="sheet-top"><span>Payment preview</span><span>No money is charged</span></div>
@@ -448,7 +473,22 @@ const CONFIG = {
     $("payNote").hidden = d.member;
   }
   $("backBtn").addEventListener("click", () => go(cur - 1));
-  form.addEventListener("change", e => { if (e.target.name === "member"){ setErr("member"); if (cur === 4) buildReview(); } });
+  form.addEventListener("change", e => { if (e.target.name === "member"){ memberConfirmed = false; setErr("member"); if (cur === 4) buildReview(); } });
+
+  // Members confirm before getting a free pass; non-members at the door pay GH₵150 there
+  let memberConfirmed = false;
+  const dlg = $("memberDlg");
+  $("mdlgPrice").textContent = priceLabel;
+  $("mdlgPay").textContent = "I'm not a member. Pay " + priceLabel + " now";
+  function openMemberDlg(){ dlg.hidden = false; $("mdlgYes").focus(); }
+  function closeMemberDlg(){ dlg.hidden = true; }
+  $("mdlgYes").addEventListener("click", () => { memberConfirmed = true; closeMemberDlg(); advance(); });
+  $("mdlgPay").addEventListener("click", () => {
+    closeMemberDlg(); $("memberNo").checked = true; memberConfirmed = false;
+    buildReview(); $("submitLabel").textContent = submitText(); btn.focus();
+  });
+  $("mdlgBack").addEventListener("click", () => { closeMemberDlg(); btn.focus(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !dlg.hidden) $("mdlgBack").click(); });
 
   function busy(on, label){ btn.disabled = on; $("submitLabel").textContent = on ? label : submitText(); }
   function fail(text){ notice.className = "notice"; notice.textContent = text; notice.hidden = false; busy(false); }
@@ -475,6 +515,7 @@ const CONFIG = {
     }
     for (let n = 1; n <= 3; n++){ if (!validateStep(n, d)){ go(n); return; } }
     notice.hidden = true;
+    if (d.member && !memberConfirmed){ openMemberDlg(); return; }   // members confirm first
 
     if (!LIVE){                                   // preview: simulate everything
       d.code = makeCode();
@@ -584,6 +625,7 @@ const CONFIG = {
   }
 
   $("again").addEventListener("click", () => {
+    memberConfirmed = false;
     form.reset(); $("thanks").hidden = true; $("formView").hidden = false; go(1);
   });
 
